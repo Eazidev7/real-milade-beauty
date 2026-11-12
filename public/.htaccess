@@ -1,0 +1,6 @@
+Options -Indexes
+
+# Force HTTPS — Paystack and browsers require it on the live domain.
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]

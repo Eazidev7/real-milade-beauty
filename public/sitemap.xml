@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Update the domain to the real one before deploying. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://realmiladebeauty.com/</loc><priority>1.0</priority></url>
+  <url><loc>https://realmiladebeauty.com/track/</loc><priority>0.4</priority></url>
+  <url><loc>https://realmiladebeauty.com/privacy/</loc><priority>0.3</priority></url>
+  <url><loc>https://realmiladebeauty.com/refund/</loc><priority>0.3</priority></url>
+  <url><loc>https://realmiladebeauty.com/delivery/</loc><priority>0.3</priority></url>
+</urlset>

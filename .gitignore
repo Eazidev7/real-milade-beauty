@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local tooling + generated data
+_php/
+_crops/
+out/
+public/api/data/
+public/uploads/*
+!public/uploads/.gitkeep
