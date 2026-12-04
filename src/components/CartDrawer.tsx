@@ -18,10 +18,6 @@ import { useShop } from "./ShopContext";
 import { formatNaira, waLink, type AppliedCoupon } from "@/lib/products";
 import { api } from "@/lib/api";
 
-const PUBLIC_KEY = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ?? "";
-const PAYSTACK_READY =
-  PUBLIC_KEY.startsWith("pk_") && !PUBLIC_KEY.includes("xxxx");
-
 type Phase = "cart" | "verifying" | "paid" | "error";
 
 export default function CartDrawer() {
@@ -60,6 +56,8 @@ export default function CartDrawer() {
   const deliveryFee = settings.delivery?.fee ?? 0;
   const total = subtotal - discount + deliveryFee;
 
+  const nombaReady = settings.payments?.nomba === true;
+
   const applyCoupon = async () => {
     const code = couponInput.trim();
     if (!code) return;
@@ -91,7 +89,7 @@ export default function CartDrawer() {
 
   // Records the order in the DB. Returns null when the API is
   // unreachable so checkout can still proceed gracefully.
-  const recordOrder = async (channel: "whatsapp" | "paystack") => {
+  const recordOrder = async (channel: "whatsapp" | "nomba") => {
     try {
       return await api.createOrder({
         channel,
@@ -116,55 +114,28 @@ export default function CartDrawer() {
     return true;
   };
 
-  const payWithPaystack = async () => {
-    if (!email.includes("@")) {
-      fail("Enter your email address to pay securely with Paystack.");
-      return;
-    }
+  // Nomba is a hosted checkout: the server creates the order (it holds the
+  // client secret) and returns a link. We send the browser there; Nomba
+  // returns the customer to /payment/complete/ when they are finished.
+  const payWithNomba = async () => {
     if (!detailsOk()) return;
     setBusy(true);
-    const order = await recordOrder("paystack");
+    const order = await recordOrder("nomba");
     setBusy(false);
-    const reference = order?.reference ?? `rmb-${Date.now()}`;
-    const amount = (order?.total ?? total) * 100;
 
-    const { default: PaystackPop } = await import("@paystack/inline-js");
-    const popup = new PaystackPop();
-    popup.newTransaction({
-      key: PUBLIC_KEY,
-      email,
-      amount,
-      currency: "NGN",
-      reference,
-      metadata: {
-        custom_fields: [
-          {
-            display_name: "Cart Items",
-            variable_name: "cart_items",
-            value: items.map((i) => `${i.qty}x ${i.product.name}`).join(", "),
-          },
-        ],
-      },
-      onSuccess: async (transaction) => {
-        setPhase("verifying");
-        try {
-          const data = await api.verifyPaystack(
-            transaction.reference ?? reference
-          );
-          setReference(data.reference);
-          setPhase("paid");
-          clearCart();
-          setCoupon(null);
-        } catch {
-          fail(
-            "Payment could not be verified. If you were charged, contact us on WhatsApp with your payment reference."
-          );
-        }
-      },
-      onCancel: () => {
-        fail("Payment was cancelled. Your cart is still saved.");
-      },
-    });
+    if (!order?.checkoutLink) {
+      fail(
+        "Nomba did not return a checkout link. Please try again, or check out via WhatsApp."
+      );
+      return;
+    }
+
+    try {
+      localStorage.setItem("rmb-pending-payment", order.reference);
+    } catch {
+      /* private mode */
+    }
+    window.location.href = order.checkoutLink;
   };
 
   const whatsappCheckout = async () => {
@@ -427,26 +398,27 @@ export default function CartDrawer() {
                 )}
 
                 <button
-                  onClick={payWithPaystack}
-                  disabled={phase === "verifying" || busy || !PAYSTACK_READY}
+                  onClick={payWithNomba}
+                  disabled={phase === "verifying" || busy || !nombaReady}
                   className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest-800 py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-forest-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {phase === "verifying" || busy ? (
                     <>
                       <Loader2 className="size-5 animate-spin" />
-                      {phase === "verifying" ? "Verifying payment…" : "Loading…"}
+                      {phase === "verifying"
+                        ? "Verifying payment…"
+                        : "Redirecting to Nomba…"}
                     </>
                   ) : (
                     <>
                       <Lock className="size-4" />
-                      Pay {formatNaira(total)} with Paystack
+                      Pay {formatNaira(total)} with Nomba
                     </>
                   )}
                 </button>
-                {!PAYSTACK_READY && (
+                {!nombaReady && (
                   <p className="mt-2 text-center text-xs text-ink-soft">
-                    Paystack keys not configured yet — see .env.local and
-                    api/config.php
+                    Payments are not configured yet — see api/config.php
                   </p>
                 )}
 

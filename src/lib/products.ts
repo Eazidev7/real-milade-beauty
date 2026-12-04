@@ -45,6 +45,8 @@ export interface Order {
   total: number;
   channel: string;
   status: string;
+  /** Nomba's own order/transaction id (our ref is `reference`). */
+  providerRef?: string;
   createdAt: string;
 }
 
@@ -98,12 +100,20 @@ export interface DeliverySettings {
   note: string;
 }
 
+// Which payment providers the server is actually configured for
+// (computed by settings.php from api/config.php — not editable).
+export interface PaymentMethods {
+  paystack: boolean;
+  nomba: boolean;
+}
+
 export interface SiteSettings {
   offer?: OfferSettings;
   hero_slides?: HeroSlide[];
   categories?: CategoryItem[];
   contact?: ContactSettings;
   delivery?: DeliverySettings;
+  payments?: PaymentMethods;
 }
 
 export const FALLBACK_PRODUCTS: Product[] = [
@@ -161,7 +171,8 @@ export const FALLBACK_PRODUCTS: Product[] = [
   },
 ];
 
-export const FALLBACK_SETTINGS: Required<SiteSettings> = {
+// `payments` is intentionally absent — it is server truth, never a fallback.
+export const FALLBACK_SETTINGS: Required<Omit<SiteSettings, "payments">> = {
   offer: {
     enabled: true,
     title: "Special Offer!",

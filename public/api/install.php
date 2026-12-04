@@ -65,6 +65,7 @@ ensure_column('orders', 'subtotal', 'INT DEFAULT 0');
 ensure_column('orders', 'delivery_fee', 'INT DEFAULT 0');
 ensure_column('orders', 'address', "VARCHAR(300) DEFAULT ''");
 ensure_column('orders', 'state', "VARCHAR(80) DEFAULT ''");
+ensure_column('orders', 'payment_ref', "VARCHAR(80) DEFAULT ''");
 ensure_column('products', 'out_of_stock', 'INT DEFAULT 0');
 ensure_column('products', 'stock_qty', 'INT DEFAULT -1');
 ensure_column('products', 'cost_price', 'INT DEFAULT 0');

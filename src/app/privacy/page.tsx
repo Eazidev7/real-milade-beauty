@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       <p>
         When you place an order we collect your name, email address, phone
         number, and delivery address. Payment card details are processed
-        securely by Paystack — we never see or store your card information.
+        securely by Nomba — we never see or store your card information.
       </p>
       <h2 className="pt-2 text-lg font-bold text-ink">How we use it</h2>
       <p>

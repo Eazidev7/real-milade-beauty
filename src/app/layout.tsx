@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s | Real Milade Beauty",
   },
   description:
-    "Gentle, effective skincare products formulated to treat acne, even skin tone, and keep your skin soft, bright and hydrated. Fast delivery across Nigeria. Pay securely with Paystack.",
+    "Gentle, effective skincare products formulated to treat acne, even skin tone, and keep your skin soft, bright and hydrated. Fast delivery across Nigeria. Pay securely with Nomba.",
   keywords: [
     "skincare Nigeria",
     "acne cream",

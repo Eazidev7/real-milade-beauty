@@ -25,9 +25,9 @@ export interface NewOrder {
   phone?: string;
   address?: string;
   state?: string;
-  channel: "whatsapp" | "paystack";
+  channel: "whatsapp" | "nomba";
   coupon?: string;
-  items: { id: string; qty: number }[];
+  items: { id: string; qty: number; color?: string }[];
 }
 
 export interface TrackResult {
@@ -52,6 +52,7 @@ export const api = {
       coupon: string;
       deliveryFee: number;
       total: number;
+      checkoutLink?: string;
     }>("/orders.php", {
       method: "POST",
       body: JSON.stringify(order),
@@ -60,10 +61,14 @@ export const api = {
     req<TrackResult>(
       `/track.php?reference=${encodeURIComponent(reference)}&email=${encodeURIComponent(email)}`
     ),
-  verifyPaystack: (reference: string) =>
-    req<{ verified: boolean; reference: string; amount: number }>(
-      `/paystack_verify.php?reference=${encodeURIComponent(reference)}`
-    ),
+  verifyNomba: (reference: string) =>
+    req<{
+      verified: boolean;
+      reference: string;
+      amount: number;
+      currency: string;
+      channel: string;
+    }>(`/nomba_verify.php?reference=${encodeURIComponent(reference)}`),
   validateCoupon: (code: string, subtotal: number) =>
     req<{
       valid: boolean;

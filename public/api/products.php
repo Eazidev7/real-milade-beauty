@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/config.php';
+maybe_queue_reconcile();   // cron-free payment reconciliation (throttled to 1/hour)
 
 function product_row(array $r): array {
     return [

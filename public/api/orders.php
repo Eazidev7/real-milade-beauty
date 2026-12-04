@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/config.php';
+require __DIR__ . '/lib/order_status.php';
 
 function order_row(array $r): array {
     return [
@@ -37,13 +38,13 @@ switch ($method) {
         json_out(array_map('order_row', $stmt->fetchAll()));
 
     case 'POST':
-        // public — records an order before checkout (whatsapp or paystack)
+        // public — records an order before checkout (WhatsApp or Nomba)
         $b = body();
         $items = $b['items'] ?? [];
         if (!is_array($items) || count($items) === 0) {
             json_out(['error' => 'items required'], 400);
         }
-        $channel = in_array($b['channel'] ?? '', ['whatsapp', 'paystack'], true)
+        $channel = in_array($b['channel'] ?? '', ['whatsapp', 'nomba'], true)
             ? $b['channel'] : 'whatsapp';
         $email = substr(trim($b['email'] ?? ''), 0, 160);
         $phone = substr(trim($b['phone'] ?? ''), 0, 40);
@@ -98,15 +99,17 @@ switch ($method) {
 
         // coupon — validated + computed server-side
         $couponCode = '';
+        $couponId = 0;
         $discount = 0;
         $code = trim($b['coupon'] ?? '');
         if ($code !== '') {
             [$coupon, $result] = validate_coupon($code, $subtotal);
             if (!$coupon) json_out(['error' => $result], 400);
             $couponCode = strtoupper($coupon['code']);
+            $couponId = (int) $coupon['id'];
             $discount = $result;
             db()->prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ?')
-                ->execute([$coupon['id']]);
+                ->execute([$couponId]);
         }
 
         // delivery fee — server-side from settings
@@ -143,42 +146,93 @@ switch ($method) {
         $upd = db()->prepare('UPDATE products SET stock_qty = stock_qty - ? WHERE slug = ?');
         foreach ($stockUpdates as [$slug, $qty]) $upd->execute([$qty, $slug]);
 
-        // notify the store owner (best effort)
-        if (ADMIN_EMAIL !== '') {
-            $lines = [];
-            foreach ($orderItems as $i) $lines[] = "{$i['qty']}x {$i['name']} (₦" . number_format($i['price']) . ')';
-            @mail(
-                ADMIN_EMAIL,
-                "New order $reference — ₦" . number_format($total),
-                "New {$channel} order received.\n\n" . implode("\n", $lines)
-                    . "\n\nTotal: ₦" . number_format($total)
-                    . "\nCustomer: {$b['name']} — $email — $phone"
-                    . "\nDeliver to: $address, $state"
-                    . "\n\nView it in the admin panel: /admin",
-                "From: store@" . ($_SERVER['HTTP_HOST'] ?? 'localhost')
-            );
+        // Nomba — create a hosted checkout link for this order. If it fails,
+        // roll back the order so the customer is not left with a stuck cart.
+        $paymentData = null;
+        if ($channel === 'nomba') {
+            try {
+                $callbackUrl = site_url() . '/payment/complete/?ref=' . rawurlencode($reference);
+                $paymentData = nomba_create_checkout($reference, $total, $email, $callbackUrl, [
+                    'orderReference' => $reference,
+                    'customerName' => substr(trim($b['name'] ?? ''), 0, 120),
+                ]);
+                // Keep Nomba's order ID so callback/webhook lookups still work
+                // if Nomba sends its own reference instead of ours.
+                try {
+                    db()->prepare('UPDATE orders SET payment_ref = ? WHERE reference = ?')
+                        ->execute([$paymentData['orderReference'] ?? '', $reference]);
+                } catch (Throwable $e) { /* older DB — install.php adds the column */ }
+            } catch (Throwable $e) {
+                db()->prepare("UPDATE orders SET status = 'cancelled' WHERE reference = ?")
+                    ->execute([$reference]);
+                $restore = db()->prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE slug = ?');
+                foreach ($stockUpdates as [$slug, $qty]) $restore->execute([$qty, $slug]);
+                if ($couponId > 0) {
+                    db()->prepare('UPDATE coupons SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id = ?')
+                        ->execute([$couponId]);
+                }
+                json_out(['error' => $e->getMessage()], 502);
+            }
         }
 
-        json_out([
+        // Email the customer their order details (queued after the response)
+        // and notify the store owner. Safe to fail — the order is in the admin.
+        $emailOrder = [
+            'reference' => $reference,
+            'customer_name' => substr(trim($b['name'] ?? ''), 0, 120),
+            'email' => $email,
+            'phone' => $phone,
+            'address' => $address,
+            'state' => $state,
+            'items' => $orderItems,
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'coupon' => $couponCode,
+            'delivery_fee' => $deliveryFee,
+            'total' => $total,
+            'status' => 'pending',
+            'channel' => $channel,
+        ];
+        $checkoutLink = $paymentData['checkoutLink'] ?? '';
+        queue_order_email($emailOrder, 'received', $checkoutLink);
+        queue_admin_order_email($emailOrder, $checkoutLink);
+
+        // a completed checkout recovers any abandoned cart from this email
+        if ($email !== '') {
+            try {
+                db()->prepare("UPDATE carts SET status = 'recovered', recovered_order_ref = ?
+                               WHERE LOWER(email) = LOWER(?) AND status IN ('active','abandoned')")
+                    ->execute([$reference, $email]);
+            } catch (Throwable $e) { /* carts table absent on older installs */ }
+        }
+
+        $response = [
             'reference' => $reference,
             'subtotal' => $subtotal,
             'discount' => $discount,
             'coupon' => $couponCode,
             'deliveryFee' => $deliveryFee,
             'total' => $total,
-        ], 201);
+        ];
+        if ($paymentData !== null) {
+            $response['checkoutLink'] = $paymentData['checkoutLink'];
+        }
+        json_out($response, 201);
 
     case 'PATCH':
         require_admin();
         $b = body();
         $id = (int) ($_GET['id'] ?? $b['id'] ?? 0);
-        $status = $b['status'] ?? '';
-        $allowed = ['pending', 'paid', 'confirmed', 'shipped', 'delivered', 'cancelled'];
-        if ($id <= 0 || !in_array($status, $allowed, true)) {
+        $status = (string) ($b['status'] ?? '');
+        if ($id <= 0) {
             json_out(['error' => 'Valid id and status required'], 400);
         }
-        db()->prepare('UPDATE orders SET status = ? WHERE id = ?')->execute([$status, $id]);
-        json_out(['ok' => true]);
+        // One write path: validates, records the timeline entry, queues the email.
+        [$order, $err] = apply_order_status($id, $status, 'admin', (string) ($b['note'] ?? ''), $b);
+        if (!$order) {
+            json_out(['error' => $err], 400);
+        }
+        json_out(['ok' => true, 'status' => $order['status']]);
 
     case 'DELETE':
         require_admin();

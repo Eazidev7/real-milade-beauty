@@ -26,7 +26,8 @@ export default function RefundPage() {
       <h2 className="pt-2 text-lg font-bold text-ink">Refund processing</h2>
       <p>
         Approved refunds are processed within 5–10 business days back to the
-        original payment method (Paystack payments are refunded via Paystack).
+        original payment method (card payments are refunded to the original
+        card through Nomba).
       </p>
       <h2 className="pt-2 text-lg font-bold text-ink">Order cancellation</h2>
       <p>

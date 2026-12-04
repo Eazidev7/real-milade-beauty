@@ -3,7 +3,7 @@ import { CreditCard, Headphones, ShieldCheck, Truck } from "lucide-react";
 const ITEMS = [
   { icon: Truck, title: "Fast Delivery", sub: "Across Nigeria" },
   { icon: ShieldCheck, title: "Genuine Products", sub: "100% Original" },
-  { icon: CreditCard, title: "Secure Payment", sub: "via Paystack" },
+  { icon: CreditCard, title: "Secure Payment", sub: "via Nomba" },
   { icon: Headphones, title: "Customer Support", sub: "Always Here to Help" },
 ];
 

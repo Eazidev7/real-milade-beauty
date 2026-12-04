@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operations — Real Milade Beauty</title>
+<style>
+  :root{
+    --forest:#1f5d45; --forest-900:#17452f; --ink:#2f272a; --soft:#7a6a70;
+    --blush:#f7eaee; --line:#f1e3e8; --rose:#c2416b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#fdfbfb}
+  header{background:var(--forest);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  header h1{font-size:16px;margin:0;letter-spacing:.5px}
+  header .sub{font-size:11px;opacity:.75;letter-spacing:2px;text-transform:uppercase}
+  main{max-width:1100px;margin:0 auto;padding:18px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--forest);background:#fff;color:var(--forest);padding:8px 16px}
+  button.primary{background:var(--forest);color:#fff}
+  button.small{padding:5px 11px;font-size:12px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input,select,textarea{font:inherit;padding:9px 12px;border:1px solid #e6d8dd;border-radius:10px;background:#fdf8f9;width:100%}
+  label{font-size:12px;color:var(--soft);display:block;margin:10px 0 4px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .stat b{display:block;font-size:22px;margin-top:2px}
+  .stat span{font-size:12px;color:var(--soft)}
+  .tabs{display:flex;gap:8px;margin:16px 0 12px}
+  .tab{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px}
+  .tab.active{background:var(--forest);color:#fff;border-color:var(--forest)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--soft);padding:8px 6px;border-bottom:1px solid var(--line)}
+  td{padding:10px 6px;border-bottom:1px solid #faf4f6;vertical-align:top}
+  tr.order{cursor:pointer}
+  tr.order:hover td{background:#fdf8f9}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;text-transform:capitalize}
+  .st-pending{background:#fff3d6;color:#8a6100}
+  .st-paid{background:#e3f4ec;color:#176046}
+  .st-processing,.st-confirmed{background:#e8f0ff;color:#2a4f9c}
+  .st-shipped{background:#eaf3ff;color:#1d5fa8}
+  .st-delivered{background:#e7f6e9;color:#1d6b32}
+  .st-cancelled{background:#fdecef;color:#9b2740}
+  .st-refunded{background:#f1eaff;color:#5a3a9e}
+  .empty{padding:26px;text-align:center;color:var(--soft);font-size:14px}
+  #detail{position:fixed;inset:0;background:rgba(20,15,17,.45);display:none;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:50}
+  #detail.open{display:flex}
+  .sheet{background:#fff;border-radius:16px;max-width:620px;width:100%;padding:18px}
+  .timeline{list-style:none;margin:10px 0 0;padding:0}
+  .timeline li{position:relative;padding:0 0 12px 18px;font-size:13px}
+  .timeline li:before{content:"";position:absolute;left:0;top:6px;width:8px;height:8px;border-radius:50%;background:var(--forest)}
+  .timeline li:after{content:"";position:absolute;left:3px;top:16px;bottom:0;width:2px;background:var(--line)}
+  .timeline li:last-child:after{display:none}
+  .muted{color:var(--soft);font-size:12px}
+  .err{color:#9b2740;font-size:13px;margin-top:8px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:640px){.grid2{grid-template-columns:1fr}}
+  a{color:var(--forest)}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="sub">Real Milade Beauty</div>
+    <h1>Operations</h1>
+  </div>
+  <div class="row">
+    <button class="small" id="btnRefresh">Refresh</button>
+    <a href="/" style="color:#fff;font-size:13px">Store &#8599;</a>
+  </div>
+</header>
+
+<main>
+  <section id="loginView" class="card" style="max-width:420px;margin:40px auto;display:none">
+    <h2 style="margin:0 0 4px;font-size:18px">Sign in</h2>
+    <p class="muted" style="margin:0 0 12px">Same password as the main admin panel.</p>
+    <label for="pw">Admin password</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="btnLogin">Sign in</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </section>
+
+  <section id="appView" style="display:none">
+    <div class="stats" id="stats"></div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="orders">Orders</button>
+      <button class="tab" data-tab="notifications">Notifications</button>
+    </div>
+
+    <div class="card" id="ordersPanel">
+      <div class="row" style="margin-bottom:12px">
+        <select id="statusFilter" style="max-width:200px">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="paid">Paid</option>
+          <option value="processing">Processing</option>
+          <option value="shipped">Shipped</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="refunded">Refunded</option>
+        </select>
+        <input id="search" placeholder="Search reference, name, phone" style="max-width:280px">
+      </div>
+      <table>
+        <thead><tr><th>Reference</th><th>Date</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody id="ordersBody"></tbody>
+      </table>
+      <div class="empty" id="ordersEmpty" style="display:none">No orders match.</div>
+    </div>
+
+    <div class="card" id="notifPanel" style="display:none">
+      <table>
+        <thead><tr><th>When</th><th>Template</th><th>To</th><th>Status</th><th></th></tr></thead>
+        <tbody id="notifBody"></tbody>
+      </table>
+      <div class="empty" id="notifEmpty" style="display:none">No notifications yet.</div>
+    </div>
+  </section>
+</main>
+
+<div id="detail">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+const API = "/api";
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+let state = { orders: [], tab: "orders", admin: "" };
+
+async function boot() {
+  try {
+    const a = await api("/auth.php?action=check");
+    if (!a.authed) { $("#loginView").style.display = "block"; return; }
+    $("#loginView").style.display = "none";
+    $("#appView").style.display = "block";
+    await loadAll();
+  } catch (e) {
+    $("#loginView").style.display = "block";
+    $("#loginErr").textContent = "Could not reach the API — " + e.message;
+  }
+}
+
+$("#btnLogin").onclick = async () => {
+  $("#loginErr").textContent = "";
+  try {
+    await api("/auth.php?action=login", { method: "POST", body: JSON.stringify({ password: $("#pw").value }) });
+    await boot();
+  } catch (e) {
+    $("#loginErr").textContent = e.message;
+  }
+};
+$("#pw").addEventListener("keydown", e => { if (e.key === "Enter") $("#btnLogin").click(); });
+$("#btnRefresh").onclick = () => { if ($("#appView").style.display !== "none") loadAll(); };
+
+async function loadAll() {
+  const orders = await api("/orders.php");
+  state.orders = orders.sort((a, b) => b.id - a.id);
+  renderStats();
+  renderOrders();
+  await loadNotifications();
+}
+
+function renderStats() {
+  const o = state.orders;
+  const paid = o.filter(x => ["paid","processing","confirmed","shipped","delivered"].includes(x.status));
+  const revenue = paid.reduce((s, x) => s + Number(x.total || 0), 0);
+  const pending = o.filter(x => x.status === "pending").length;
+  $("#stats").innerHTML = [
+    ["Orders", o.length],
+    ["Paid", paid.length],
+    ["Awaiting payment", pending],
+    ["Revenue", naira(revenue)],
+  ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${esc(v)}</b></div>`).join("");
+}
+
+function renderOrders() {
+  const q = $("#search").value.trim().toLowerCase();
+  const st = $("#statusFilter").value;
+  const rows = state.orders.filter(o => {
+    if (st && o.status !== st) return false;
+    if (!q) return true;
+    return [o.reference, o.customerName, o.phone, o.email].join(" ").toLowerCase().includes(q);
+  });
+  $("#ordersBody").innerHTML = rows.map(o => `
+    <tr class="order" data-id="${o.id}">
+      <td><code style="font-size:12px">${esc(o.reference)}</code></td>
+      <td class="muted">${esc((o.createdAt || "").slice(0, 16))}</td>
+      <td>${esc(o.customerName || "—")}<div class="muted">${esc(o.phone || "")}</div></td>
+      <td>${naira(o.total)}</td>
+      <td><span class="badge st-${esc(o.status)}">${esc(o.status)}</span></td>
+    </tr>`).join("");
+  $("#ordersEmpty").style.display = rows.length ? "none" : "block";
+  document.querySelectorAll("tr.order").forEach(tr => tr.onclick = () => openOrder(Number(tr.dataset.id)));
+}
+
+$("#statusFilter").onchange = renderOrders;
+$("#search").oninput = renderOrders;
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  state.tab = t.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+  $("#ordersPanel").style.display = state.tab === "orders" ? "block" : "none";
+  $("#notifPanel").style.display = state.tab === "notifications" ? "block" : "none";
+});
+
+async function openOrder(id) {
+  const d = await api("/order_events.php?id=" + id);
+  const o = state.orders.find(x => x.id === id) || {};
+  const items = (o.items || []).map(i =>
+    `<tr><td>${esc(i.qty)}× ${esc(i.name)}${i.color ? ' <span class="muted">· ' + esc(i.color) + '</span>' : ""}</td><td style="text-align:right">${naira(i.price * i.qty)}</td></tr>`
+  ).join("");
+
+  const timeline = (d.events || []).map(e => `
+    <li><b>${esc(e.to_status)}</b> <span class="muted">· ${esc(e.actor || "system")}${e.note ? " · " + esc(e.note) : ""}</span>
+    <div class="muted">${esc((e.created_at || "").slice(0, 19))}</div></li>`).join("");
+
+  const opts = ["pending","processing","confirmed","shipped","delivered","cancelled","refunded"]
+    .map(s => `<option value="${s}" ${d.order.status === s ? "selected" : ""}>${s}</option>`).join("");
+
+  $("#sheet").innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <div><div class="muted">Order</div><b>${esc(d.order.reference)}</b></div>
+      <button class="small" id="btnClose">Close</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0">${esc(o.customerName || "")} · ${esc(o.phone || "")} · ${esc(o.email || "")}</p>
+    <table style="margin-top:10px">${items}</table>
+    <p style="text-align:right;margin:6px 0 0"><b>${naira(o.total)}</b></p>
+
+    <h3 style="font-size:13px;margin:18px 0 0;text-transform:uppercase;letter-spacing:1px;color:var(--soft)">Timeline</h3>
+    <ul class="timeline">${timeline || '<li class="muted">No events yet</li>'}</ul>
+
+    <h3 style="font-size:13px;margin:18px 0 0;text-transform:uppercase;letter-spacing:1px;color:var(--soft)">Update</h3>
+    <div class="grid2">
+      <div><label>Status</label><select id="fStatus">${opts}</select></div>
+      <div><label>Courier</label><input id="fCourier" value="${esc(d.order.courier || "")}" placeholder="e.g. GIG Logistics"></div>
+      <div><label>Tracking number</label><input id="fTrack" value="${esc(d.order.trackingNumber || "")}"></div>
+      <div><label>Tracking URL</label><input id="fUrl" value="${esc(d.order.trackingUrl || "")}" placeholder="https://"></div>
+    </div>
+    <label>Note (optional)</label><input id="fNote" placeholder="e.g. dispatched from Lagos">
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="btnSave">Save &amp; notify customer</button>
+      <span class="muted" id="saveMsg"></span>
+    </div>
+    <p class="muted" style="margin-top:12px">"paid" is set by Nomba verification only — it is not offered here.</p>
+  `;
+  $("#detail").classList.add("open");
+  $("#btnClose").onclick = () => $("#detail").classList.remove("open");
+
+  $("#btnSave").onclick = async () => {
+    $("#saveMsg").textContent = "Saving…";
+    try {
+      await api("/order_events.php", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id,
+          status: $("#fStatus").value,
+          courier: $("#fCourier").value,
+          trackingNumber: $("#fTrack").value,
+          trackingUrl: $("#fUrl").value,
+          note: $("#fNote").value,
+        }),
+      });
+      $("#saveMsg").textContent = "Saved.";
+      await loadAll();
+      setTimeout(() => $("#detail").classList.remove("open"), 600);
+    } catch (e) {
+      $("#saveMsg").textContent = e.message;
+    }
+  };
+}
+
+async function loadNotifications() {
+  const d = await api("/notifications.php?limit=50");
+  const rows = d.notifications || [];
+  $("#notifBody").innerHTML = rows.map(n => `
+    <tr>
+      <td class="muted">${esc((n.createdAt || "").slice(0, 16))}</td>
+      <td>${esc(n.template)}</td>
+      <td class="muted">${esc(n.recipient)}</td>
+      <td><span class="badge ${n.status === "sent" ? "st-delivered" : n.status === "failed" ? "st-cancelled" : "st-pending"}">${esc(n.status)}</span></td>
+      <td>${n.status === "failed" ? `<button class="small" data-retry="${n.id}">Retry</button>` : ""}</td>
+    </tr>`).join("");
+  $("#notifEmpty").style.display = rows.length ? "none" : "block";
+  document.querySelectorAll("[data-retry]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "…";
+    try { await api("/notifications.php", { method: "POST", body: JSON.stringify({ id: Number(b.dataset.retry) }) }); }
+    finally { await loadNotifications(); }
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
