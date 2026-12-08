@@ -88,7 +88,10 @@ if ($method === 'GET' && ($_GET['action'] ?? '') === 'admin') {
     $out = [];
     foreach ($rows as $r) {
         $summary[$r['status']] = ($summary[$r['status']] ?? 0) + 1;
-        $summary['captured_value'] += (int) $r['subtotal'];
+        // "open value" = money still recoverable; recovered carts are counted separately
+        if (in_array($r['status'], ['active', 'abandoned'], true)) {
+            $summary['captured_value'] += (int) $r['subtotal'];
+        }
         if ($r['status'] === 'recovered' && $r['recovered_order_ref']) {
             $q = db()->prepare('SELECT total FROM orders WHERE reference = ?');
             $q->execute([$r['recovered_order_ref']]);

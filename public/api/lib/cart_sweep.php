@@ -72,6 +72,22 @@ function cart_sweep(int $h1 = 1, int $h2 = 24, bool $dry = false): array {
             cart_email_html($c, $kind, $code)
         );
 
+        // log it like every other email, so it shows in the admin and can be retried
+        try {
+            $dedupe = 'cart:' . $c['id'] . ':' . $kind . ':email';
+            db()->prepare("INSERT INTO notifications
+                    (cart_id, channel, template, recipient, dedupe_key, status, attempts, sent_at, last_error)
+                    VALUES (?, 'email', ?, ?, ?, ?, 1, NOW(), ?)
+                    ON DUPLICATE KEY UPDATE status = VALUES(status), attempts = attempts + 1,
+                    sent_at = NOW(), last_error = VALUES(last_error)")
+                ->execute([
+                    (int) $c['id'], 'cart_' . $kind, $c['email'], $dedupe,
+                    $ok ? 'sent' : 'failed', $ok ? '' : 'send failed',
+                ]);
+        } catch (Throwable $e) {
+            error_log('cart notification log: ' . $e->getMessage());
+        }
+
         if ($ok) {
             if ($kind === '1h') $report['sent_first']++; else $report['sent_second']++;
         } else {
