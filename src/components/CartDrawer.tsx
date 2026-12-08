@@ -40,6 +40,8 @@ export default function CartDrawer() {
   const [reference, setReference] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // true once a pay-on-delivery order has been placed (changes the success copy)
+  const [pod, setPod] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState("");
@@ -89,7 +91,7 @@ export default function CartDrawer() {
 
   // Records the order in the DB. Returns null when the API is
   // unreachable so checkout can still proceed gracefully.
-  const recordOrder = async (channel: "whatsapp" | "nomba") => {
+  const recordOrder = async (channel: "whatsapp" | "nomba" | "pod") => {
     try {
       return await api.createOrder({
         channel,
@@ -119,6 +121,7 @@ export default function CartDrawer() {
   // returns the customer to /payment/complete/ when they are finished.
   const payWithNomba = async () => {
     if (!detailsOk()) return;
+    setPod(false);
     setBusy(true);
     const order = await recordOrder("nomba");
     setBusy(false);
@@ -136,6 +139,24 @@ export default function CartDrawer() {
       /* private mode */
     }
     window.location.href = order.checkoutLink;
+  };
+
+  // Pay on delivery: no payment provider involved. The order is created in
+  // 'processing' and the courier collects on arrival.
+  const payOnDelivery = async () => {
+    if (!detailsOk()) return;
+    setBusy(true);
+    const order = await recordOrder("pod");
+    setBusy(false);
+    if (!order) {
+      fail("Could not place the order. Please try again.");
+      return;
+    }
+    setPod(true);
+    setReference(order.reference);
+    setPhase("paid");
+    clearCart();
+    setCoupon(null);
   };
 
   const whatsappCheckout = async () => {
@@ -195,9 +216,13 @@ export default function CartDrawer() {
         {phase === "paid" ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
             <CheckCircle2 className="size-16 text-forest-700" />
-            <h3 className="text-xl font-bold text-ink">Payment successful!</h3>
+            <h3 className="text-xl font-bold text-ink">
+              {pod ? "Order placed!" : "Payment successful!"}
+            </h3>
             <p className="text-sm leading-relaxed text-ink-soft">
-              Thank you for your order. Reference:
+              {pod
+                ? "You'll pay when your order arrives. Reference:"
+                : "Thank you for your order. Reference:"}
               <br />
               <code className="font-semibold text-ink">{reference}</code>
             </p>
@@ -421,6 +446,17 @@ export default function CartDrawer() {
                     Payments are not configured yet — see api/config.php
                   </p>
                 )}
+
+                <button
+                  onClick={payOnDelivery}
+                  disabled={phase === "verifying" || busy}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-forest-800 py-3 text-[15px] font-semibold text-forest-800 transition-colors hover:bg-forest-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Pay on delivery
+                </button>
+                <p className="mt-2 text-center text-[11px] text-ink-soft">
+                  Pay the courier when it arrives — we&apos;ll confirm by phone first.
+                </p>
 
                 <div className="my-3 flex items-center gap-3 text-xs text-ink-soft">
                   <span className="h-px flex-1 bg-blush-200" />

@@ -114,14 +114,16 @@ function queue_order_status_email(array $order, string $status): void {
 function apply_order_status(int $orderId, string $to, string $actor, string $note = '', array $extra = []): array {
     $to = strtolower(trim($to));
     if (!in_array($to, order_statuses(), true)) return [null, 'Invalid status'];
-    if ($actor === 'admin' && $to === 'paid') {
-        return [null, 'Paid is set by payment verification only, not manually'];
-    }
-
     $q = db()->prepare('SELECT * FROM orders WHERE id = ?');
     $q->execute([$orderId]);
     $order = $q->fetch();
     if (!$order) return [null, 'Order not found'];
+
+    // 'paid' is set by Nomba verification — except for pay-on-delivery orders,
+    // where the admin records the cash when the courier returns with it.
+    if ($actor === 'admin' && $to === 'paid' && ($order['channel'] ?? '') !== 'pod') {
+        return [null, 'Paid is set by payment verification only — except for pay-on-delivery orders'];
+    }
 
     $from = (string) $order['status'];
     if ($from === $to) return [$order, ''];
