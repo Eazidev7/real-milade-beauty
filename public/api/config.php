@@ -813,37 +813,60 @@ function nomba_cancel_checkout(string $orderReference): bool {
  * checkout on Nomba so both dashboards agree.
  */
 function expire_stale_pending(int $hours = 48): int {
-    $expired = 0;
+    $resolved = 0;
     try {
         $q = db()->prepare("SELECT id, reference, channel, payment_ref FROM orders
             WHERE status = 'pending' AND created_at < (NOW() - INTERVAL ? HOUR)");
         $q->execute([$hours]);
-
-        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $o) {
-            $u = db()->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'");
-            $u->execute([$o['id']]);
-            if ($u->rowCount() === 0) continue;
-
-            $expired++;
-
-            if (($o['channel'] ?? '') === 'nomba') {
-                // Nomba returns its own order id at creation; fall back to ours.
-                $providerRef = trim((string) ($o['payment_ref'] ?? ''));
-                if ($providerRef === '') $providerRef = (string) $o['reference'];
-                nomba_cancel_checkout($providerRef);
-            }
-
-            try {
-                db()->prepare('INSERT INTO order_events (order_id, from_status, to_status, actor, note)
-                               VALUES (?,?,?,?,?)')
-                    ->execute([(int) $o['id'], 'pending', 'cancelled', 'system',
-                        'Expired: customer never completed payment']);
-            } catch (Throwable $e) { /* timeline optional */ }
-        }
+        $candidates = $q->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
         error_log('expire_stale_pending: ' . $e->getMessage());
+        return 0;
     }
-    return $expired;
+
+    foreach ($candidates as $o) {
+        $ref = (string) $o['reference'];
+
+        // Verify before we close anything: if the money did arrive, mark it paid instead.
+        $paidNow = false;
+        try {
+            $tx = nomba_verify_transaction($ref);
+            if (strtoupper((string) ($tx['status'] ?? '')) === 'SUCCESS') {
+                [$order, $err, $newly] = mark_order_paid($ref, (float) $tx['amount']);
+                if ($order && $newly) queue_order_email($order, 'paid');
+                $paidNow = true;
+            }
+        } catch (Throwable $e) {
+            // Nomba unreachable is not proof of non-payment: leave it pending, try next hour.
+            if (stripos($e->getMessage(), 'not found') === false) {
+                error_log('expire skip ' . $ref . ': ' . $e->getMessage());
+                continue;
+            }
+        }
+
+        if ($paidNow) { $resolved++; continue; }
+
+        $u = db()->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'");
+        $u->execute([$o['id']]);
+        if ($u->rowCount() === 0) continue;
+        $resolved++;
+
+        // keep Nomba's dashboard in step too
+        if (($o['channel'] ?? '') === 'nomba') {
+            $providerRef = trim((string) ($o['payment_ref'] ?? ''));
+            if ($providerRef === '') $providerRef = $ref;
+            nomba_cancel_checkout($providerRef);
+        }
+
+        try {
+            db()->prepare('INSERT INTO order_events (order_id, from_status, to_status, actor, note)
+                           VALUES (?,?,?,?,?)')
+                ->execute([(int) $o['id'], 'pending', 'cancelled', 'system',
+                    'Expired after 48h: Nomba confirmed no payment']);
+        } catch (Throwable $e) { /* timeline optional */ }
+    }
+
+    return $resolved;
 }
 
 function maybe_queue_reconcile(): void {

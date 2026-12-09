@@ -28,6 +28,9 @@ $method = $_SERVER['REQUEST_METHOD'];
 switch ($method) {
     case 'GET':
         require_admin();
+        // housekeeping also runs when the shop owner opens the orders list,
+        // so pending orders resolve even during quiet weeks with no traffic
+        maybe_queue_reconcile();
         $status = $_GET['status'] ?? '';
         if ($status !== '') {
             $stmt = db()->prepare('SELECT * FROM orders WHERE status = ? ORDER BY id DESC LIMIT 500');
