@@ -47,7 +47,7 @@ switch ($method) {
         if (!is_array($items) || count($items) === 0) {
             json_out(['error' => 'items required'], 400);
         }
-        $channel = in_array($b['channel'] ?? '', ['whatsapp', 'nomba', 'pod'], true)
+        $channel = in_array($b['channel'] ?? '', ['whatsapp', 'nomba'], true)
             ? $b['channel'] : 'whatsapp';
         $email = substr(trim($b['email'] ?? ''), 0, 160);
         $phone = substr(trim($b['phone'] ?? ''), 0, 40);
@@ -142,9 +142,7 @@ switch ($method) {
                 $deliveryFee,
                 $total,
                 $channel,
-                // pay-on-delivery orders are confirmed immediately; nothing is owed to a
-                // payment provider, the courier collects on arrival.
-                $channel === 'pod' ? 'processing' : 'pending',
+                'pending',
             ]);
 
         // A newer order from the same contact supersedes unfinished attempts.

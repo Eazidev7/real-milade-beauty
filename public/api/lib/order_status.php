@@ -119,10 +119,8 @@ function apply_order_status(int $orderId, string $to, string $actor, string $not
     $order = $q->fetch();
     if (!$order) return [null, 'Order not found'];
 
-    // 'paid' is set by Nomba verification — except for pay-on-delivery orders,
-    // where the admin records the cash when the courier returns with it.
-    if ($actor === 'admin' && $to === 'paid' && ($order['channel'] ?? '') !== 'pod') {
-        return [null, 'Paid is set by payment verification only — except for pay-on-delivery orders'];
+    if ($actor === 'admin' && $to === 'paid') {
+        return [null, 'Paid is set by payment verification only, not manually'];
     }
 
     $from = (string) $order['status'];

@@ -25,7 +25,7 @@ export interface NewOrder {
   phone?: string;
   address?: string;
   state?: string;
-  channel: "whatsapp" | "nomba" | "pod";
+  channel: "whatsapp" | "nomba";
   coupon?: string;
   items: { id: string; qty: number; color?: string }[];
 }
