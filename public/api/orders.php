@@ -144,6 +144,18 @@ switch ($method) {
                 $channel === 'pod' ? 'processing' : 'pending',
             ]);
 
+        // A newer order from the same contact supersedes unfinished attempts.
+        // Retry ghosts were making the admin look worse than reality.
+        try {
+            $newId = (int) db()->lastInsertId();
+            if ($newId > 0) {
+                db()->prepare("UPDATE orders SET status = 'cancelled'
+                    WHERE status = 'pending' AND id <> ?
+                      AND (phone = ? OR (email <> '' AND LOWER(email) = LOWER(?)))")
+                    ->execute([$newId, $phone, $email]);
+            }
+        } catch (Throwable $e) { /* housekeeping only, never block the order */ }
+
         // decrement tracked stock levels
         $upd = db()->prepare('UPDATE products SET stock_qty = stock_qty - ? WHERE slug = ?');
         foreach ($stockUpdates as [$slug, $qty]) $upd->execute([$qty, $slug]);

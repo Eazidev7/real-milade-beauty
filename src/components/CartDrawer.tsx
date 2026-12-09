@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import {
   CheckCircle2,
@@ -42,6 +42,34 @@ export default function CartDrawer() {
   const [busy, setBusy] = useState(false);
   // true once a pay-on-delivery order has been placed (changes the success copy)
   const [pod, setPod] = useState(false);
+
+  // Remember checkout details so a returning customer only types them once.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("rmb-checkout");
+      if (!saved) return;
+      const d = JSON.parse(saved);
+      if (d.name) setName(d.name);
+      if (d.email) setEmail(d.email);
+      if (d.phone) setPhone(d.phone);
+      if (d.address) setAddress(d.address);
+      if (d.state) setState(d.state);
+    } catch {
+      /* ignore corrupt data */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "rmb-checkout",
+        JSON.stringify({ name, email, phone, address, state })
+      );
+    } catch {
+      /* private mode */
+    }
+  }, [name, email, phone, address, state]);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState("");
@@ -384,13 +412,17 @@ export default function CartDrawer() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Full name"
+                    autoComplete="name"
+                    name="name"
                     className="col-span-2 w-full rounded-full border border-blush-200 bg-blush-50 px-4 py-2.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-forest-600"
                   />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email (for payment)"
+                    placeholder="Email (optional)"
+                    autoComplete="email"
+                    name="email"
                     className="w-full rounded-full border border-blush-200 bg-blush-50 px-4 py-2.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-forest-600"
                   />
                   <input
@@ -398,6 +430,9 @@ export default function CartDrawer() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Phone *"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    name="phone"
                     className="w-full rounded-full border border-blush-200 bg-blush-50 px-4 py-2.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-forest-600"
                   />
                   <input
@@ -405,6 +440,8 @@ export default function CartDrawer() {
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Delivery address *"
+                    autoComplete="street-address"
+                    name="address"
                     className="col-span-2 w-full rounded-full border border-blush-200 bg-blush-50 px-4 py-2.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-forest-600"
                   />
                   <input
@@ -412,6 +449,8 @@ export default function CartDrawer() {
                     value={state}
                     onChange={(e) => setState(e.target.value)}
                     placeholder="State"
+                    autoComplete="address-level1"
+                    name="state"
                     className="col-span-2 w-full rounded-full border border-blush-200 bg-blush-50 px-4 py-2.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-forest-600"
                   />
                 </div>

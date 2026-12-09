@@ -782,6 +782,35 @@ function reconcile_pending_orders(int $days = 14, bool $dry = false): array {
  * Cron-free safety net: at most once an hour, any storefront request schedules
  * a reconcile run AFTER the response has been flushed. No user-visible latency.
  */
+/**
+ * Cancels orders that were created but never paid. Runs after reconciliation, so a
+ * genuine payment is marked paid first. Silent: no email, because the customer
+ * abandoned checkout and was never charged.
+ */
+function expire_stale_pending(int $hours = 48): int {
+    $expired = 0;
+    try {
+        $q = db()->prepare("SELECT id FROM orders
+            WHERE status = 'pending' AND created_at < (NOW() - INTERVAL ? HOUR)");
+        $q->execute([$hours]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $u = db()->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'");
+            $u->execute([$id]);
+            if ($u->rowCount() > 0) {
+                $expired++;
+                try {
+                    db()->prepare('INSERT INTO order_events (order_id, from_status, to_status, actor, note)
+                                   VALUES (?,?,?,?,?)')
+                        ->execute([(int) $id, 'pending', 'cancelled', 'system', 'Expired: customer never completed payment']);
+                } catch (Throwable $e) { }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('expire_stale_pending: ' . $e->getMessage());
+    }
+    return $expired;
+}
+
 function maybe_queue_reconcile(): void {
     $file = __DIR__ . '/data/reconcile_state.json';
     $now = time();
@@ -816,5 +845,11 @@ function maybe_queue_reconcile(): void {
         } catch (Throwable $e) {
             error_log('lazy cart sweep: ' . $e->getMessage());
         }
+    }
+
+    // last: clear out checkout attempts that were never paid
+    $expired = expire_stale_pending(48);
+    if ($expired > 0) {
+        error_log('expired stale pending orders: ' . $expired);
     }
 }
