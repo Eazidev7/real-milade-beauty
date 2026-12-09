@@ -787,23 +787,58 @@ function reconcile_pending_orders(int $days = 14, bool $dry = false): array {
  * genuine payment is marked paid first. Silent: no email, because the customer
  * abandoned checkout and was never charged.
  */
+/**
+ * Cancels a checkout order on Nomba's side. Best effort: the local order is
+ * cancelled either way, but this keeps the Nomba dashboard clean too.
+ * Only works on unpaid orders — Nomba rejects it for completed ones.
+ */
+function nomba_cancel_checkout(string $orderReference): bool {
+    if (!nomba_configured() || $orderReference === '') return false;
+    try {
+        $res = nomba_request('POST', '/v1/checkout/order/cancel',
+            ['orderReference' => $orderReference], nomba_access_token());
+        $b = $res['body'];
+        return $res['ok'] && (string) ($b['code'] ?? '') === '00'
+            && (($b['data']['success'] ?? false) === true);
+    } catch (Throwable $e) {
+        error_log('nomba_cancel_checkout: ' . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Cancels orders that were created but never paid. Runs after reconciliation, so a
+ * genuine payment is marked paid first. Silent: no email, because the customer
+ * abandoned checkout and was never charged. For Nomba orders it also cancels the
+ * checkout on Nomba so both dashboards agree.
+ */
 function expire_stale_pending(int $hours = 48): int {
     $expired = 0;
     try {
-        $q = db()->prepare("SELECT id FROM orders
+        $q = db()->prepare("SELECT id, reference, channel, payment_ref FROM orders
             WHERE status = 'pending' AND created_at < (NOW() - INTERVAL ? HOUR)");
         $q->execute([$hours]);
-        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) {
+
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $o) {
             $u = db()->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'");
-            $u->execute([$id]);
-            if ($u->rowCount() > 0) {
-                $expired++;
-                try {
-                    db()->prepare('INSERT INTO order_events (order_id, from_status, to_status, actor, note)
-                                   VALUES (?,?,?,?,?)')
-                        ->execute([(int) $id, 'pending', 'cancelled', 'system', 'Expired: customer never completed payment']);
-                } catch (Throwable $e) { }
+            $u->execute([$o['id']]);
+            if ($u->rowCount() === 0) continue;
+
+            $expired++;
+
+            if (($o['channel'] ?? '') === 'nomba') {
+                // Nomba returns its own order id at creation; fall back to ours.
+                $providerRef = trim((string) ($o['payment_ref'] ?? ''));
+                if ($providerRef === '') $providerRef = (string) $o['reference'];
+                nomba_cancel_checkout($providerRef);
             }
+
+            try {
+                db()->prepare('INSERT INTO order_events (order_id, from_status, to_status, actor, note)
+                               VALUES (?,?,?,?,?)')
+                    ->execute([(int) $o['id'], 'pending', 'cancelled', 'system',
+                        'Expired: customer never completed payment']);
+            } catch (Throwable $e) { /* timeline optional */ }
         }
     } catch (Throwable $e) {
         error_log('expire_stale_pending: ' . $e->getMessage());
