@@ -16,6 +16,8 @@ import { useShop } from "./ShopContext";
 export default function BestSellers() {
   const { products, addItem, searchQuery } = useShop();
   const [quickView, setQuickView] = useState<Product | null>(null);
+  // per-card quantity, so customers can add several at once from the grid
+  const [qtys, setQtys] = useState<Record<string, number>>({});
   const q = searchQuery.trim().toLowerCase();
   const visible = q
     ? products.filter(
@@ -87,16 +89,56 @@ export default function BestSellers() {
                   <Star className="size-4 fill-amber-400 text-amber-400" />
                   <b className="text-ink">{p.rating}</b> ({p.reviews} reviews)
                 </p>
+                <div className="mt-4 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    aria-label={`Decrease quantity for ${p.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setQtys((s) => ({
+                        ...s,
+                        [p.id]: Math.max(1, (s[p.id] || 1) - 1),
+                      }));
+                    }}
+                    className="grid size-8 place-items-center rounded-full border border-blush-200 text-ink hover:bg-blush-100"
+                  >
+                    <Minus className="size-3.5" />
+                  </button>
+                  <span className="min-w-5 text-center text-sm font-bold">
+                    {qtys[p.id] || 1}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Increase quantity for ${p.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setQtys((s) => ({
+                        ...s,
+                        [p.id]: Math.min(10, (s[p.id] || 1) + 1),
+                      }));
+                    }}
+                    className="grid size-8 place-items-center rounded-full border border-blush-200 text-ink hover:bg-blush-100"
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                </div>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (!p.outOfStock) addItem(p.id, p.colors?.[0]?.name);
+                    if (p.outOfStock) return;
+                    const n = qtys[p.id] || 1;
+                    for (let i = 0; i < n; i++) addItem(p.id, p.colors?.[0]?.name);
+                    setQtys((s) => ({ ...s, [p.id]: 1 }));
                   }}
                   disabled={p.outOfStock}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest-800 py-3 text-sm font-semibold text-white transition-colors hover:bg-forest-900 disabled:cursor-not-allowed disabled:bg-ink/20"
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest-800 py-3 text-sm font-semibold text-white transition-colors hover:bg-forest-900 disabled:cursor-not-allowed disabled:bg-ink/20"
                 >
                   <ShoppingCart className="size-4" />
-                  {p.outOfStock ? "Out of Stock" : "Add to Cart"}
+                  {p.outOfStock
+                    ? "Out of Stock"
+                    : (qtys[p.id] || 1) > 1
+                      ? `Add ${qtys[p.id]} to Cart`
+                      : "Add to Cart"}
                 </button>
               </div>
             </article>
