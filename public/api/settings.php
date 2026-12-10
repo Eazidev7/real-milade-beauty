@@ -14,6 +14,7 @@ switch ($method) {
             if (!in_array($r['setting_key'], $PUBLIC_KEYS, true)) continue;
             $out[$r['setting_key']] = json_decode($r['setting_value'], true);
         }
+        $out["payments"] = ["nomba" => nomba_configured()];
         json_out($out);
 
     case 'PUT':
