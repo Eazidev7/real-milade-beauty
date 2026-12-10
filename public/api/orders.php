@@ -212,14 +212,8 @@ switch ($method) {
         queue_order_email($emailOrder, 'received', $checkoutLink);
         queue_admin_order_email($emailOrder, $checkoutLink);
 
-        // a completed checkout recovers any abandoned cart from this email
-        if ($email !== '') {
-            try {
-                db()->prepare("UPDATE carts SET status = 'recovered', recovered_order_ref = ?
-                               WHERE LOWER(email) = LOWER(?) AND status IN ('active','abandoned')")
-                    ->execute([$reference, $email]);
-            } catch (Throwable $e) { /* carts table absent on older installs */ }
-        }
+        // NOTE: carts are marked recovered only when the order is *paid* —
+        // see cart_sweep(). Marking on creation counted abandoned orders as revenue.
 
         $response = [
             'reference' => $reference,

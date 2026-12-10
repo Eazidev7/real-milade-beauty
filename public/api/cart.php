@@ -86,16 +86,21 @@ if ($method === 'GET' && ($_GET['action'] ?? '') === 'admin') {
 
     $summary = ['active' => 0, 'abandoned' => 0, 'recovered' => 0, 'recovered_revenue' => 0, 'captured_value' => 0];
     $out = [];
+    $countedOrders = [];   // an order is only counted once, even if several carts point at it
     foreach ($rows as $r) {
         $summary[$r['status']] = ($summary[$r['status']] ?? 0) + 1;
         // "open value" = money still recoverable; recovered carts are counted separately
         if (in_array($r['status'], ['active', 'abandoned'], true)) {
             $summary['captured_value'] += (int) $r['subtotal'];
         }
-        if ($r['status'] === 'recovered' && $r['recovered_order_ref']) {
-            $q = db()->prepare('SELECT total FROM orders WHERE reference = ?');
-            $q->execute([$r['recovered_order_ref']]);
-            $summary['recovered_revenue'] += (int) ($q->fetch()['total'] ?? 0);
+        if ($r['status'] === 'recovered' && $r['recovered_order_ref'] !== '') {
+            $ref = (string) $r['recovered_order_ref'];
+            if (!isset($countedOrders[$ref])) {
+                $q = db()->prepare('SELECT total FROM orders WHERE reference = ?');
+                $q->execute([$ref]);
+                $countedOrders[$ref] = (int) ($q->fetch()['total'] ?? 0);
+                $summary['recovered_revenue'] += $countedOrders[$ref];
+            }
         }
         $out[] = [
             'id' => (int) $r['id'],
